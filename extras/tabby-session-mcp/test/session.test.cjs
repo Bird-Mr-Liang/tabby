@@ -3,6 +3,55 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { fixture } = require('./fixture.cjs')
+const { sessionType, isTerminalReport } = require('../session.cjs')
+
+test('ConPTY cursor replies keep sharing, manual input still revokes', () => {
+    for (const response of ['\x1b[I', '\x1b[O', '\x1b[7;49R', '\x1b[?12;1R']) {
+        assert.equal(isTerminalReport(Buffer.from(response)), true)
+    }
+    for (const data of ['x', '\r', '\x03', '\x1b[A', '\x1b[7;49Rx', '\x1b[7;49R\r']) {
+        assert.equal(isTerminalReport(data), false)
+    }
+})
+
+for (const [command, type] of [
+    ['CMD.EXE', 'cmd'],
+    ['C:\\Windows\\System32\\cmd.exe', 'cmd'],
+    ['"C:\\Program Files\\PowerShell\\7\\pwsh.exe"', 'powershell'],
+    ['C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe', 'powershell'],
+    ['pwsh', 'powershell'],
+]) {
+    test('share existing local terminal ' + command, () => {
+        const { request, tab, sent } = fixture('local', { command })
+        assert.equal(request('info').type, type)
+        request('send', { text: 'echo hello', enter: true })
+        assert.deepEqual(sent, ['echo hello\r'])
+        tab.output$.emit('hello\r\n')
+        assert.equal(request('read').output, 'hello\r\n')
+        tab.session.ptyClosed = true
+        assert.throws(() => request('send', { key: 'Enter' }))
+        assert.equal(sent.length, 1)
+    })
+}
+
+test('only allow supported local executables, including Tabby UAC wrappers', () => {
+    const local = options => sessionType({ type: 'local', options })
+    for (const command of ['bash.exe', 'wsl.exe', 'custom-cmd.exe', 'cmd.exe /k', null, 'python.exe']) {
+        assert.equal(local({ command, shellType: 'cmd' }), null)
+        assert.throws(() => fixture('local', { command }))
+    }
+    const wrapper = { command: 'C:\\Tabby\\UAC.exe', args: ['powershell.exe'] }
+    assert.equal(local(wrapper), null)
+    assert.equal(local({ ...wrapper, runAsAdministrator: true }), 'powershell')
+    assert.equal(sessionType({ type: 'telnet', options: { command: 'cmd.exe' } }), null)
+})
+
+test('switching local shell type does not transfer the old grant', () => {
+    const { request, tab, sent } = fixture('local', { command: 'cmd' })
+    tab.profile.options.command = 'pwsh.exe'
+    assert.throws(() => request('send', { text: 'echo test' }))
+    assert.deepEqual(sent, [])
+})
 
 test('SSH sends once and displays text even without echo', () => {
     const { request, tab, sent, shown } = fixture()

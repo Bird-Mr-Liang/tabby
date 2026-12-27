@@ -2,10 +2,12 @@
 
 const { Injectable, NgModule } = require('@angular/core')
 const { TerminalDecorator } = require('tabby-terminal')
-const { Grant } = require('./session.cjs')
+const { Grant, sessionType, isTerminalReport } = require('./session.cjs')
 const { publish } = require('./bridge.cjs')
 
 function attachPanel (tab) {
+    const local = tab.profile.type === 'local'
+    const shell = sessionType(tab.profile) === 'cmd' ? 'CMD' : 'PowerShell'
     const host = tab.element.nativeElement
     const panel = document.createElement('div')
     panel.className = 'tabby-session-mcp'
@@ -36,7 +38,7 @@ function attachPanel (tab) {
     let stop
     let armed = false
     let timer
-    function idle (message = 'MCP · 未共享') {
+    function idle (message = local ? shell + ' · 未共享' : 'MCP · 未共享') {
         clearTimeout(timer)
         armed = false
         toggle.textContent = '共享给 AI'
@@ -67,11 +69,17 @@ function attachPanel (tab) {
     toggle.onclick = () => {
         tab.frontend?.focus()
         if (grant) return revoke()
-        if (!tab.session?.open || !tab.hasFocus) return idle('请先选中已连接的终端')
+        if (!tab.session?.open || tab.session.ptyClosed || !tab.hasFocus) return idle('请先选中已连接的终端')
         if (!armed) {
             armed = true
             toggle.textContent = '确认共享'
-            status.textContent = '允许本机同账号的 MCP 读取后续输出并发送按键。输入密码前请接管。'
+            status.textContent = local
+                ? '本机 MCP 可读取后续输出，并以当前窗口权限执行命令（包括管理员权限）。'
+                : '允许本机 MCP 读取后续输出并发送按键。输入密码前请接管。'
+            if (local) {
+                status.style.color = '#ffd28d'
+                if (tab.profile.options.runAsAdministrator) toggle.textContent = '确认共享管理员终端'
+            }
             timer = setTimeout(idle, 8000)
             return
         }
@@ -107,8 +115,7 @@ function attachPanel (tab) {
     // Tabby also calls sendInput directly for menu paste and hotkeys.
     const original = tab.sendInput
     function manualInput (data) {
-        const text = data.toString()
-        if (text !== '\x1b[I' && text !== '\x1b[O') revoke()
+        if (!isTerminalReport(data)) revoke()
         return original.call(tab, data)
     }
     tab.sendInput = manualInput
@@ -136,7 +143,7 @@ function attachPanel (tab) {
 class SessionDecorator extends TerminalDecorator {
     panels = new WeakMap()
     attach (tab) {
-        if (!['ssh', 'serial'].includes(tab.profile?.type) || this.panels.has(tab)) return
+        if (!sessionType(tab.profile) || this.panels.has(tab)) return
         this.panels.set(tab, attachPanel(tab))
     }
     detach (tab) {

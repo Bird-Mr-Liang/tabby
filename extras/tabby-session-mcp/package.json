@@ -1,7 +1,7 @@
 {
   "name": "tabby-session-mcp",
-  "version": "0.1.0",
-  "description": "Share an existing SSH or serial pane with a local MCP client",
+  "version": "0.2.0",
+  "description": "Share an existing SSH, serial, CMD or PowerShell pane with a local MCP client",
   "main": "index.cjs",
   "author": "Bird-Mr-Liang",
   "keywords": [

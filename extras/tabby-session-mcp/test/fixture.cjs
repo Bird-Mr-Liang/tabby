@@ -12,9 +12,9 @@ function stream () {
     }
 }
 
-function fixture (type = 'ssh') {
+function fixture (type = 'ssh', options = {}) {
     const tab = {
-        profile: { type }, hasFocus: true, enablePassthrough: true,
+        profile: { type, options }, hasFocus: true, enablePassthrough: true,
         session: { open: true, closed$: stream(), destroyed$: stream() },
         output$: stream(), sessionChanged$: stream(), blurred$: stream(), destroyed$: stream(),
     }
