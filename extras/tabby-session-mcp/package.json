@@ -1,0 +1,29 @@
+{
+  "name": "tabby-session-mcp",
+  "version": "0.1.0",
+  "description": "Share an existing SSH or serial pane with a local MCP client",
+  "main": "index.cjs",
+  "author": "Bird-Mr-Liang",
+  "keywords": [
+    "tabby-plugin"
+  ],
+  "license": "MIT",
+  "private": true,
+  "files": [
+    "index.cjs",
+    "session.cjs",
+    "bridge.cjs",
+    "dist/server.cjs",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "esbuild server.mjs --bundle --platform=node --format=cjs --target=node20 --outfile=dist/server.cjs",
+    "test": "npm run build && node --test test/*.test.cjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "esbuild": "0.28.2",
+    "zod": "4.6.7"
+  }
+}
